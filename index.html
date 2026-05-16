@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>인지기능 카드 짝 맞추기 게임</title>
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: 'Malgun Gothic', sans-serif;
+        background: #f4f6fa;
+        overflow-y: auto;
+    }
+
+    .app {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 30px 20px 80px;
+        text-align: center;
+    }
+
+    h1 {
+        font-size: 42px;
+        margin-bottom: 10px;
+    }
+
+    .subtitle {
+        font-size: 24px;
+        color: #555;
+        margin-bottom: 25px;
+    }
+
+    .panel {
+        background: white;
+        border-radius: 24px;
+        padding: 24px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        margin-bottom: 25px;
+    }
+
+    .info {
+        display: flex;
+        justify-content: center;
+        gap: 25px;
+        flex-wrap: wrap;
+        font-size: 22px;
+        font-weight: bold;
+    }
+
+    .controls {
+        margin-top: 20px;
+        font-size: 22px;
+    }
+
+    .level-btn, .restart-btn {
+        font-size: 24px;
+        padding: 14px 24px;
+        margin: 8px;
+        border: none;
+        border-radius: 16px;
+        cursor: pointer;
+        background: #2f6fed;
+        color: white;
+        font-weight: bold;
+        transition: opacity 0.15s;
+    }
+
+    .level-btn:hover { opacity: 0.85; }
+
+    .restart-btn {
+        background: #444;
+    }
+
+    .restart-btn:hover { opacity: 0.8; }
+
+    /* 카운트다운 오버레이 */
+    #countdown-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.45);
+        z-index: 100;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        color: white;
+    }
+    #countdown-overlay.show {
+        display: flex;
+    }
+    #countdown-text {
+        font-size: 80px;
+        font-weight: bold;
+        text-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        animation: pop 0.4s ease;
+    }
+    #countdown-label {
+        font-size: 30px;
+        margin-top: 16px;
+        opacity: 0.9;
+    }
+    @keyframes pop {
+        0%   { transform: scale(1.6); opacity: 0; }
+        100% { transform: scale(1);   opacity: 1; }
+    }
+
+    .board {
+        display: grid;
+        gap: 18px;
+        justify-content: center;
+        margin-top: 30px;
+    }
+
+    /* 카드 뒤집기 3D */
+    .card-wrap {
+        width: 130px;
+        height: 130px;
+        perspective: 600px;
+        cursor: pointer;
+    }
+
+    .card-inner {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        transform-style: preserve-3d;
+        transition: transform 0.25s ease;
+        border-radius: 24px;
+    }
+
+    .card-wrap.flipped .card-inner,
+    .card-wrap.matched .card-inner {
+        transform: rotateY(180deg);
+    }
+
+    .card-front, .card-back {
+        position: absolute;
+        inset: 0;
+        border-radius: 24px;
+        backface-visibility: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 56px;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+        user-select: none;
+    }
+
+    /* 앞면 (물음표) */
+    .card-front {
+        background: white;
+        font-size: 40px;
+        color: #aaa;
+    }
+
+    /* 뒷면 (그림) */
+    .card-back {
+        background: #dcebff;
+        transform: rotateY(180deg);
+    }
+
+    .card-wrap.matched .card-back {
+        background: #c8f7c5;
+        cursor: default;
+    }
+
+    .card-wrap:hover:not(.matched) .card-front {
+        background: #eaf1ff;
+    }
+
+    /* 미리보기 중에는 hover 없애기 */
+    .card-wrap.preview .card-inner {
+        transform: rotateY(180deg);
+        transition: none;
+    }
+
+    .guide {
+        margin-top: 30px;
+        font-size: 20px;
+        color: #555;
+        line-height: 1.7;
+    }
+
+    @media (max-width: 700px) {
+        h1 { font-size: 32px; }
+
+        .card-wrap {
+            width: 95px;
+            height: 95px;
+        }
+
+        .card-front, .card-back {
+            font-size: 42px;
+        }
+
+        .info { font-size: 18px; }
+    }
+</style>
+</head>
+<body>
+
+<!-- 카운트다운 오버레이 -->
+<div id="countdown-overlay">
+    <div id="countdown-text"></div>
+    <div id="countdown-label">카드를 기억하세요!</div>
+</div>
+
+<div class="app">
+    <h1>인지기능 훈련 카드 게임</h1>
+    <div class="subtitle">같은 그림을 기억해서 짝을 맞춰보세요</div>
+
+    <div class="panel">
+        <div class="info">
+            <div id="levelInfo">난이도: 1단계</div>
+            <div id="moveInfo">시도: 0회</div>
+            <div id="matchInfo">맞춘 짝: 0개</div>
+            <div id="reactionInfo">평균 반응: -</div>
+        </div>
+
+        <div class="controls">
+            난이도 선택:
+            <button class="level-btn" onclick="setLevel(1)">1단계</button>
+            <button class="level-btn" onclick="setLevel(2)">2단계</button>
+            <button class="level-btn" onclick="setLevel(3)">3단계</button>
+            <button class="restart-btn" onclick="startGame()">다시 시작</button>
+        </div>
+    </div>
+
+    <div id="board" class="board"></div>
+
+    <div class="guide">
+        키보드 숫자 <b>1, 2, 3</b>으로 난이도를 선택할 수 있습니다.<br>
+        <b>R</b> 키를 누르면 게임을 다시 시작합니다.<br>
+        이 게임은 기억력, 주의집중력, 시각적 탐색 능력, 반응속도 훈련을 목표로 합니다.
+    </div>
+</div>
+
+<script>
+    const symbolsByLevel = {
+        1: ["🍎","🍌","🍇","🍓"],
+        2: ["🍎","🍌","🍇","🍓","🍊","🥝"],
+        3: ["🍎","🍌","🍇","🍓","🍊","🥝","🍒","🍉"]
+    };
+
+    let level = 1;
+    let cardSymbols = [];
+    let firstCard = null;
+    let secondCard = null;
+    let locked = false;       // 짝 확인 중 잠금
+    let previewing = false;   // 미리보기 중 잠금
+    let moves = 0;
+    let matches = 0;
+    let startTime = 0;
+    let lastClickTime = 0;
+    let reactionTimes = [];
+
+    function shuffle(array) {
+        const a = [...array];
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
+    function setLevel(newLevel) {
+        level = newLevel;
+        startGame();
+    }
+
+    function startGame() {
+        // 상태 초기화
+        cardSymbols = shuffle([...symbolsByLevel[level], ...symbolsByLevel[level]]);
+        firstCard = null;
+        secondCard = null;
+        locked = false;
+        previewing = true;   // 미리보기 잠금
+        moves = 0;
+        matches = 0;
+        reactionTimes = [];
+        updateInfo();
+
+        // 보드 렌더링
+        const board = document.getElementById("board");
+        board.innerHTML = "";
+        board.style.gridTemplateColumns = "repeat(4, 130px)";
+
+        cardSymbols.forEach((symbol, index) => {
+            const wrap = document.createElement("div");
+            wrap.className = "card-wrap preview";   // 처음엔 미리보기(뒤집힌 상태)
+            wrap.dataset.index = index;
+
+            wrap.innerHTML = `
+                <div class="card-inner">
+                    <div class="card-front">❓</div>
+                    <div class="card-back">${symbol}</div>
+                </div>`;
+
+            wrap.addEventListener("click", onCardClick);
+            board.appendChild(wrap);
+        });
+
+        // 3초 카운트다운 후 숨기기
+        showCountdown(3, () => {
+            // 카드 뒤집기 (preview 클래스 제거 → 앞면으로)
+            document.querySelectorAll(".card-wrap.preview").forEach(c => {
+                c.classList.remove("preview");
+            });
+            previewing = false;
+            startTime = Date.now();
+            lastClickTime = Date.now();
+        });
+    }
+
+    // ── 카운트다운 헬퍼 ──────────────────────────────
+    function showCountdown(seconds, onDone) {
+        const overlay = document.getElementById("countdown-overlay");
+        const txt     = document.getElementById("countdown-text");
+        overlay.classList.add("show");
+
+        let remaining = seconds;
+
+        function tick() {
+            txt.style.animation = "none";
+            // reflow trick to restart animation
+            void txt.offsetWidth;
+            txt.style.animation = "";
+            txt.textContent = remaining + "초";
+
+            if (remaining <= 0) {
+                overlay.classList.remove("show");
+                onDone();
+                return;
+            }
+            remaining--;
+            setTimeout(tick, 1000);
+        }
+        tick();
+    }
+
+    // ── 카드 클릭 핸들러 ────────────────────────────
+    function onCardClick(e) {
+        // 미리보기 중이거나 짝 확인 중이면 무시
+        if (previewing || locked) return;
+
+        const wrap = e.currentTarget;
+
+        // 이미 뒤집혔거나 맞춘 카드는 무시
+        if (wrap.classList.contains("flipped") || wrap.classList.contains("matched")) return;
+
+        const index = parseInt(wrap.dataset.index);
+
+        // 반응시간 기록
+        const now = Date.now();
+        reactionTimes.push((now - lastClickTime) / 1000);
+        lastClickTime = now;
+
+        wrap.classList.add("flipped");
+
+        if (firstCard === null) {
+            firstCard = { index, wrap };
+        } else {
+            secondCard = { index, wrap };
+            moves++;
+            updateInfo();
+            checkMatch();
+        }
+    }
+
+    function checkMatch() {
+        const isMatch = cardSymbols[firstCard.index] === cardSymbols[secondCard.index];
+
+        if (isMatch) {
+            firstCard.wrap.classList.add("matched");
+            secondCard.wrap.classList.add("matched");
+            firstCard.wrap.classList.remove("flipped");
+            secondCard.wrap.classList.remove("flipped");
+            matches++;
+            firstCard = null;
+            secondCard = null;
+            updateInfo();
+
+            if (matches === cardSymbols.length / 2) {
+                setTimeout(endGame, 400);
+            }
+        } else {
+            locked = true;
+            const f = firstCard;
+            const s = secondCard;
+            firstCard = null;
+            secondCard = null;
+
+            setTimeout(() => {
+                f.wrap.classList.remove("flipped");
+                s.wrap.classList.remove("flipped");
+                locked = false;
+            }, 900);
+        }
+    }
+
+    function updateInfo() {
+        document.getElementById("levelInfo").textContent = `난이도: ${level}단계`;
+        document.getElementById("moveInfo").textContent  = `시도: ${moves}회`;
+        document.getElementById("matchInfo").textContent = `맞춘 짝: ${matches}개`;
+
+        if (reactionTimes.length > 0) {
+            const avg = reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length;
+            document.getElementById("reactionInfo").textContent = `평균 반응: ${avg.toFixed(2)}초`;
+        } else {
+            document.getElementById("reactionInfo").textContent = "평균 반응: -";
+        }
+    }
+
+    function endGame() {
+        const totalTime = Math.floor((Date.now() - startTime) / 1000);
+        const avg = reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length;
+        const fastest = Math.min(...reactionTimes);
+
+        alert(
+            `훈련 완료!\n\n` +
+            `난이도: ${level}단계\n` +
+            `총 소요 시간: ${totalTime}초\n` +
+            `시도 횟수: ${moves}회\n` +
+            `평균 반응속도: ${avg.toFixed(2)}초\n` +
+            `가장 빠른 반응속도: ${fastest.toFixed(2)}초`
+        );
+    }
+
+    document.addEventListener("keydown", function(e) {
+        if (e.key === "1") setLevel(1);
+        if (e.key === "2") setLevel(2);
+        if (e.key === "3") setLevel(3);
+        if (e.key === "r" || e.key === "R") startGame();
+    });
+
+    startGame();
+</script>
+</body>
+</html>
